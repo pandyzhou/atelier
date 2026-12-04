@@ -14,6 +14,23 @@ import (
 // Hermes backups are encrypted to.
 const DefaultKeyFile = `D:\project\服务器运维\secrets\hermes-backup-age.key`
 
+// Flag precedes the files the context menu's entry hands the app, and
+// MenuLabel is the entry's name.
+const (
+	Flag      = "--crypt"
+	MenuLabel = "用 Atelier 解密"
+)
+
+// FilesIn are the files a command line hands the page: those after Flag.
+func FilesIn(args []string) []string {
+	for i, a := range args {
+		if a == Flag {
+			return args[i+1:]
+		}
+	}
+	return nil
+}
+
 // Modes of the page.
 const (
 	ModeKey      = "key"
@@ -31,6 +48,9 @@ type Options struct {
 	PickKey   func() string
 	// Reveal shows a file in its folder.
 	Reveal func(path string)
+	// Menu puts the entry of .age files' context menu in Explorer, or
+	// takes it away. Without it the page has no switch for it.
+	Menu func(on bool) error
 }
 
 // data is what is saved: never a key, never a password; only where the key
@@ -39,6 +59,9 @@ type data struct {
 	Mode       string `json:"mode,omitempty"`
 	KeyFile    string `json:"keyFile,omitempty"`
 	Recipients string `json:"recipients,omitempty"`
+	// NoMenu is set once the context menu's entry was turned off; it is
+	// there unless.
+	NoMenu bool `json:"noMenu,omitempty"`
 }
 
 // Job is a file being, or that was, encrypted or decrypted.
@@ -140,14 +163,14 @@ func (c *Crypt) Add(paths ...string) error {
 	if c.data.Mode == ModePassword {
 		switch {
 		case c.ui.password == "":
-			return errors.New("请先填密码")
+			return errNoPassword
 		case encrypting && c.ui.password != c.ui.confirm:
-			return errors.New("两次填的密码不一样")
+			return errMismatch
 		}
 		s = Secret{Password: c.ui.password, workFactor: c.secret.workFactor}
 	}
 	if c.busy() && s != c.secret {
-		return errors.New("等手上的文件处理完再换密钥或密码")
+		return errBusy
 	}
 	c.secret = s
 	var ready []*Job
@@ -161,6 +184,33 @@ func (c *Crypt) Add(paths ...string) error {
 		ready = append(ready, j)
 	}
 	c.start(ready, false)
+	return nil
+}
+
+// Why files given cannot start yet; they are kept to try again.
+var (
+	errNoPassword = errors.New("请先填密码")
+	errMismatch   = errors.New("两次填的密码不一样")
+	errBusy       = errors.New("等手上的文件处理完再换密钥或密码")
+)
+
+// Open does the files a command line handed the app, as if dropped on the
+// page.
+func (c *Crypt) Open(files []string) { c.add(files) }
+
+// MenuWanted is whether the context menu's entry should be there.
+func (c *Crypt) MenuWanted() bool { return !c.data.NoMenu }
+
+// SetMenuWanted puts the entry there or takes it away, and remembers which.
+func (c *Crypt) SetMenuWanted(on bool) error {
+	if c.opts.Menu == nil {
+		return nil
+	}
+	if err := c.opts.Menu(on); err != nil {
+		return err
+	}
+	c.data.NoMenu = !on
+	c.save()
 	return nil
 }
 

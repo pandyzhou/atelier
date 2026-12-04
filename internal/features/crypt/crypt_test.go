@@ -239,9 +239,11 @@ func TestPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	asked := 0
+	var menu []bool
 	c := New(store.Open(t.TempDir()), Options{
 		Background: func(work func() func()) { work()() },
 		PickKey:    func() string { asked++; return key },
+		Menu:       func(on bool) error { menu = append(menu, on); return nil },
 	})
 	c.SetKeyFile(filepath.Join(keys, "gone.key"))
 	tt := ui.NewTester(c.View, 1100, 800)
@@ -288,7 +290,7 @@ func TestPage(t *testing.T) {
 	os.WriteFile(notes, []byte("x"), 0o644)
 	tt.DropFiles(500, 400, notes)
 	tt.Frame()
-	if !tt.HasText("请先填密码") {
+	if !tt.HasText("请先填密码") || !tt.HasText("处理刚才的 1 个文件") {
 		t.Fatalf("no password: %q", tt.Texts())
 	}
 	c.ui.password, c.ui.confirm = "a", "b"
@@ -298,7 +300,10 @@ func TestPage(t *testing.T) {
 		t.Fatalf("passwords differing: %q", tt.Texts())
 	}
 	c.ui.confirm = "a"
-	tt.DropFiles(500, 400, notes)
+	// The files handed over wait for the password: tried again, they go.
+	if err := tt.Click("处理刚才的 1 个文件"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if !tt.HasText("加密成功：" + notes + ".age（") {
 		t.Fatalf("encrypting with a password: %q", tt.Texts())
@@ -312,5 +317,34 @@ func TestPage(t *testing.T) {
 	}
 	if got := left(t, dir); !slices.Equal(got, []string{"hermes.zip.age", "notes.txt.age"}) {
 		t.Fatalf("left %q", got)
+	}
+
+	// The context menu's entry is there until turned off, which is kept.
+	if !c.MenuWanted() {
+		t.Fatal("the context menu is off at first")
+	}
+	if err := tt.Click("右键菜单"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if c.MenuWanted() || !slices.Equal(menu, []bool{false}) {
+		t.Fatalf("turned off: wanted %v, set %v", c.MenuWanted(), menu)
+	}
+	if again := New(c.store, Options{}); again.MenuWanted() {
+		t.Fatal("turning the menu off is not kept")
+	}
+}
+
+// TestCommandLine reads the files the context menu hands the app, and the
+// command it runs.
+func TestCommandLine(t *testing.T) {
+	if got := FilesIn([]string{"--hidden", Flag, `D:\a b\x.zip.age`}); !slices.Equal(got, []string{`D:\a b\x.zip.age`}) {
+		t.Errorf("files %q", got)
+	}
+	if got := FilesIn([]string{"--hidden"}); got != nil {
+		t.Errorf("files without the flag %q", got)
+	}
+	if got := MenuCommand(`C:\Program Files\Atelier\Atelier.exe`); got != `"C:\Program Files\Atelier\Atelier.exe" --crypt "%1"` {
+		t.Errorf("command %s", got)
 	}
 }

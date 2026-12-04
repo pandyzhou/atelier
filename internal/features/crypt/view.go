@@ -1,6 +1,7 @@
 package crypt
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -20,6 +21,11 @@ type viewState struct {
 	over bool
 	// asking is whether the dialog about replacing a file shows.
 	asking bool
+	// pending are the files given last that wait for a password, or for
+	// the files under way, to be tried again.
+	pending []string
+	// menuProblem is why the context menu could not be changed.
+	menuProblem string
 }
 
 // View builds the page: how files are locked (a key or a password), the
@@ -43,9 +49,12 @@ func (c *Crypt) View(x *ui.Context) {
 }
 
 func (c *Crypt) add(files []string) {
-	c.ui.problem = ""
+	c.ui.problem, c.ui.pending = "", nil
 	if err := c.Add(files...); err != nil {
 		c.ui.problem = err.Error()
+		if errors.Is(err, errNoPassword) || errors.Is(err, errMismatch) || errors.Is(err, errBusy) {
+			c.ui.pending = files
+		}
 	}
 }
 
@@ -127,6 +136,34 @@ func (c *Crypt) dropArea(x *ui.Context) {
 		}
 		if c.ui.problem != "" {
 			ui.Text(x, c.ui.problem).FontSize(13).TextColor(mallow.Danger)
+		}
+		if n := len(c.ui.pending); n > 0 && mallow.Button(x, fmt.Sprintf("处理刚才的 %d 个文件", n)).Clicked() {
+			c.add(c.ui.pending)
+		}
+	})
+	c.menuRow(x)
+}
+
+// menuRow turns the entry of .age files' context menu on and off.
+func (c *Crypt) menuRow(x *ui.Context) {
+	if c.opts.Menu == nil {
+		return
+	}
+	ui.Row(x).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Column(x).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(x, "资源管理器右键菜单").FontSize(14).TextColor(mallow.Text)
+			note := "右键 .age 文件，点「" + MenuLabel + "」就会在这里解密；只写当前用户的注册表"
+			ui.Text(x, note).FontSize(12).TextColor(mallow.Muted)
+			if c.ui.menuProblem != "" {
+				ui.Text(x, c.ui.menuProblem).FontSize(12).TextColor(mallow.Danger)
+			}
+		})
+		on := c.MenuWanted()
+		if mallow.Switch(x.Key("menu"), &on, "").Label("右键菜单").Changed() {
+			c.ui.menuProblem = ""
+			if err := c.SetMenuWanted(on); err != nil {
+				c.ui.menuProblem = "没有改成：" + err.Error()
+			}
 		}
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -83,6 +84,13 @@ func (a *app) makeFeatures(s *store.Store) []feature.Feature {
 				if a.tray.win != nil {
 					mygo.Shell.ShowItemInFolder(path)
 				}
+			},
+			Menu: func(on bool) error {
+				exe, err := os.Executable()
+				if err != nil {
+					return err
+				}
+				return crypt.SetMenu(on, exe)
 			},
 		}),
 	}
@@ -544,7 +552,15 @@ func main() {
 		log.Printf("no data directory, nothing will be saved: %v", err)
 	}
 	a := newApp(store.Open(dir))
-	mygo.App.OnSecondInstance(func([]string, string) { a.showWindow() })
+	// Files handed over, as from the entry of .age files' context menu, go
+	// to the page that encrypts and decrypts: this instance's own, and those
+	// of later ones, which hand them here and end.
+	mygo.App.OnSecondInstance(func(args []string, wd string) {
+		a.showWindow()
+		if files := crypt.FilesIn(args); len(files) > 0 {
+			a.onUI(func() { a.openFiles(files, wd) })
+		}
+	})
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Atelier",
@@ -571,6 +587,11 @@ func main() {
 			if t, ok := f.(*trending.Trending); ok {
 				t.Fetch = trending.Get
 			}
+		}
+		a.syncMenu()
+		if files := crypt.FilesIn(os.Args[1:]); len(files) > 0 {
+			wd, _ := os.Getwd()
+			a.openFiles(files, wd)
 		}
 	})
 	if err := mygo.App.Run(); err != nil {
