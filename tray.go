@@ -123,3 +123,32 @@ func (a *app) pickFiles() []string {
 	}
 	return paths
 }
+
+// pickFilesTo has the user choose files to encrypt or decrypt.
+func (a *app) pickFilesTo() []string {
+	win := a.tray.win
+	if win == nil {
+		return nil
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "选择要加密或解密的文件", ButtonLabel: "选择", Multiple: true})
+	if err != nil {
+		log.Printf("pick files: %v", err)
+	}
+	return paths
+}
+
+// pickKeyFile has the user choose an age key file: "" when they chose none.
+func (a *app) pickKeyFile() string {
+	win := a.tray.win
+	if win == nil {
+		return ""
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "选择 age 私钥文件", ButtonLabel: "使用这个私钥"})
+	if err != nil {
+		log.Printf("pick key: %v", err)
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	return paths[0]
+}

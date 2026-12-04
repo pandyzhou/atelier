@@ -14,6 +14,7 @@ import (
 	"github.com/pandyzhou/mallow"
 
 	"github.com/pandyzhou/atelier/internal/feature"
+	"github.com/pandyzhou/atelier/internal/features/crypt"
 	"github.com/pandyzhou/atelier/internal/features/home"
 	"github.com/pandyzhou/atelier/internal/features/timetable"
 	"github.com/pandyzhou/atelier/internal/features/todo"
@@ -74,6 +75,16 @@ func (a *app) makeFeatures(s *store.Store) []feature.Feature {
 		table,
 		tasks.Calendar(),
 		hot,
+		crypt.New(s, crypt.Options{
+			Background: a.background,
+			PickFiles:  a.pickFilesTo,
+			PickKey:    a.pickKeyFile,
+			Reveal: func(path string) {
+				if a.tray.win != nil {
+					mygo.Shell.ShowItemInFolder(path)
+				}
+			},
+		}),
 	}
 }
 

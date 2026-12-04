@@ -593,7 +593,7 @@ func TestTimetable(t *testing.T) {
 	for _, f := range a.features {
 		titles = append(titles, f.Title())
 	}
-	if !slices.Equal(titles, []string{"首页", "待办", "课表", "月历", "热门"}) {
+	if !slices.Equal(titles, []string{"首页", "待办", "课表", "月历", "热门", "加密"}) {
 		t.Fatalf("the features are %q", titles)
 	}
 	click(t, tt, "课表")
@@ -1477,7 +1477,7 @@ func TestFontsKeepLayout(t *testing.T) {
 			}
 		}
 	}
-	for _, page := range []string{"首页", "待办", "课表", "月历", "热门", "设置"} {
+	for _, page := range []string{"首页", "待办", "课表", "月历", "热门", "加密", "设置"} {
 		click(t, st, page)
 		for _, s := range sizes {
 			fonts += steady(t, a, s.id, page, func() map[string]place { return places(st) })
